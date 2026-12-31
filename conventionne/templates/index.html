@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Conventionné ou non</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; color: #172033; background: #f5f7fb; }
+    body { margin: 0; }
+    main { max-width: 760px; margin: 0 auto; padding: 2rem 1rem; }
+    h1 { margin-bottom: .5rem; }
+    form { display: grid; gap: 1rem; padding: 1.25rem; background: white; border-radius: .75rem; box-shadow: 0 2px 12px #17203312; }
+    label { display: grid; gap: .35rem; font-weight: 600; }
+    input { padding: .65rem; border: 1px solid #b8c2d1; border-radius: .4rem; font: inherit; }
+    button { padding: .75rem; border: 0; border-radius: .4rem; background: #1557b0; color: white; font: inherit; font-weight: 700; cursor: pointer; }
+    button:hover { background: #0e4489; }
+    #results { display: grid; gap: 1rem; margin-top: 1.5rem; }
+    .card { padding: 1rem; background: white; border-radius: .75rem; box-shadow: 0 2px 12px #17203312; }
+    .card h2 { margin: 0 0 .5rem; font-size: 1.2rem; }
+    .card p { margin: .35rem 0; }
+    .sector { font-size: 1.1rem; font-weight: 700; }
+    .conclusion { color: #0b6b3a; }
+    .error { color: #a31515; }
+    .source, footer { color: #536078; font-size: .9rem; }
+    footer { margin-top: 2rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Conventionné ou non</h1>
+    <p>Recherchez le secteur conventionnel d’un médecin avec son nom, son prénom et sa ville.</p>
+    <form id="search-form">
+      <label>Nom
+        <input name="nom" autocomplete="family-name" required>
+      </label>
+      <label>Prénom
+        <input name="prenom" autocomplete="given-name" required>
+      </label>
+      <label>Ville
+        <input name="ville" required>
+      </label>
+      <button type="submit">Rechercher</button>
+    </form>
+    <section id="results" aria-live="polite"></section>
+    <footer>
+      Source : <a href="https://www.data.gouv.fr/datasets/annuaire-sante-ameli">Annuaire santé Ameli</a>.
+      Une absence de résultat ou une donnée manquante ne signifie pas que le médecin est non conventionné.
+    </footer>
+  </main>
+  <script>
+    const form = document.querySelector('#search-form');
+    const results = document.querySelector('#results');
+
+    function textElement(tag, text, className) {
+      const element = document.createElement(tag);
+      element.textContent = text;
+      if (className) element.className = className;
+      return element;
+    }
+
+    function resultCard(result) {
+      const card = document.createElement('article');
+      card.className = 'card';
+      card.append(textElement('h2', `${result.prenom} ${result.nom}`));
+      const specialty = result.specialite || 'Spécialité non renseignée';
+      const postalCode = result.code_postal ? ` ${result.code_postal}` : '';
+      card.append(textElement('p', `${specialty} — ${result.ville}${postalCode}`));
+      card.append(textElement('p', result.secteur_libelle || 'Secteur non renseigné', 'sector'));
+      card.append(textElement('strong', result.conclusion, 'conclusion'));
+      return card;
+    }
+
+    function render(data) {
+      results.replaceChildren();
+      if (data.source.updated_at) {
+        results.append(textElement('p', `Source Ameli mise à jour le ${data.source.updated_at}`, 'source'));
+      }
+      if (data.status === 'not_found') {
+        results.append(textElement('p', 'Aucun médecin ne correspond exactement à cette recherche. Vérifiez l’orthographe et la ville.', 'error'));
+        return;
+      }
+      if (data.status === 'ambiguous') {
+        results.append(textElement('p', 'Plusieurs résultats correspondent. Vérifiez la spécialité et l’adresse avant de conclure.', 'source'));
+      }
+      data.results.forEach(result => results.append(resultCard(result)));
+    }
+
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      results.replaceChildren(textElement('p', 'Recherche en cours…'));
+      const params = new URLSearchParams();
+      new FormData(form).forEach((value, key) => params.set(key, value));
+      try {
+        const response = await fetch(`/api/search?${params}`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'La recherche a échoué.');
+        render(data);
+      } catch (error) {
+        results.replaceChildren(textElement('p', error.message, 'error'));
+      }
+    });
+  </script>
+</body>
+</html>
